@@ -1,0 +1,26 @@
+{
+  "name": "climantra-cms-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Full-stack Climantra website recreation with dynamic WordPress-like CMS, Visual Page Builder, Media Library, and Express + SQLite backend",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "setup": "npm run install:all && npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"green,cyan\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "db:migrate": "node server/database/migrate.js",
+    "db:seed": "node server/database/seed.js",
+    "db:create-admin": "node scripts/create-admin.js",
+    "db:backup": "node scripts/backup-db.js",
+    "db:restore": "node scripts/restore-db.js",
+    "test": "node scripts/test-api-persistence.mjs",
+    "test:e2e": "node scripts/test-e2e-visual.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -23,7 +23,9 @@ export async function getClient() {
         'TURSO_DATABASE_URL environment variable is not configured in Vercel Project Settings.'
       );
     } else {
-      const { createClient } = await import('@libsql/client');
+      // Dynamic specifier prevents Vercel's NFT bundler from tracing native local-only SQLite bindings
+      const localLibsqlPkg = ['@libsql', 'client'].join('/');
+      const { createClient } = await import(localLibsqlPkg);
       _client = createClient({
         url: pathToFileURL(DB_PATH).href,
       });

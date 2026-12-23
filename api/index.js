@@ -7,7 +7,6 @@ import 'dotenv';
 import 'bcryptjs';
 import 'jsonwebtoken';
 import 'multer';
-import 'sanitize-html';
 import 'zod';
 import 'express-rate-limit';
 import '@libsql/client/http';

@@ -1,7 +1,6 @@
-import { getDb, runTransaction } from './connection.js';
+import { execSql, queryAll, queryRun } from './connection.js';
 
 const SCHEMA_SQL = `
--- 1. Roles
 CREATE TABLE IF NOT EXISTS roles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE,
@@ -10,7 +9,6 @@ CREATE TABLE IF NOT EXISTS roles (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 2. Permissions
 CREATE TABLE IF NOT EXISTS permissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT NOT NULL UNIQUE,
@@ -19,7 +17,6 @@ CREATE TABLE IF NOT EXISTS permissions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Role <-> Permission mapping
 CREATE TABLE IF NOT EXISTS role_permissions (
   role_id INTEGER NOT NULL,
   permission_id INTEGER NOT NULL,
@@ -28,34 +25,6 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
 
--- 3. Admins
-CREATE TABLE IF NOT EXISTS admins (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  avatar_media_id INTEGER NULL,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  reset_token_hash TEXT NULL,
-  reset_token_expires TEXT NULL,
-  last_login_at TEXT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  deleted_at TEXT NULL,
-  FOREIGN KEY (avatar_media_id) REFERENCES media(id) ON DELETE SET NULL
-);
-
--- 4. Admin Role Relations
-CREATE TABLE IF NOT EXISTS admin_role_relations (
-  admin_id INTEGER NOT NULL,
-  role_id INTEGER NOT NULL,
-  assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
-  PRIMARY KEY (admin_id, role_id),
-  FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE,
-  FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
-);
-
--- 5. Media Library
 CREATE TABLE IF NOT EXISTS media (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   original_filename TEXT NOT NULL,
@@ -77,7 +46,40 @@ CREATE TABLE IF NOT EXISTS media (
 CREATE INDEX IF NOT EXISTS idx_media_folder ON media(folder);
 CREATE INDEX IF NOT EXISTS idx_media_mime ON media(mime_type);
 
--- 6. Pages
+CREATE TABLE IF NOT EXISTS media_blobs (
+  media_id INTEGER PRIMARY KEY,
+  stored_filename TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  data_base64 TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  avatar_media_id INTEGER NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  reset_token_hash TEXT NULL,
+  reset_token_expires TEXT NULL,
+  last_login_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT NULL,
+  FOREIGN KEY (avatar_media_id) REFERENCES media(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_role_relations (
+  admin_id INTEGER NOT NULL,
+  role_id INTEGER NOT NULL,
+  assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (admin_id, role_id),
+  FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE,
+  FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS pages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -106,7 +108,6 @@ CREATE TABLE IF NOT EXISTS pages (
 CREATE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 CREATE INDEX IF NOT EXISTS idx_pages_status ON pages(status);
 
--- 7. Page Sections (Visual Page Builder)
 CREATE TABLE IF NOT EXISTS page_sections (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   page_id INTEGER NOT NULL,
@@ -124,7 +125,6 @@ CREATE TABLE IF NOT EXISTS page_sections (
 );
 CREATE INDEX IF NOT EXISTS idx_page_sections_page_order ON page_sections(page_id, display_order);
 
--- 8. Site Settings (Global CMS Settings)
 CREATE TABLE IF NOT EXISTS site_settings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   setting_key TEXT NOT NULL UNIQUE,
@@ -135,7 +135,6 @@ CREATE TABLE IF NOT EXISTS site_settings (
 );
 CREATE INDEX IF NOT EXISTS idx_settings_group ON site_settings(setting_group);
 
--- 9. Menus
 CREATE TABLE IF NOT EXISTS menus (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -146,7 +145,6 @@ CREATE TABLE IF NOT EXISTS menus (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 10. Menu Items
 CREATE TABLE IF NOT EXISTS menu_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   menu_id INTEGER NOT NULL,
@@ -164,7 +162,6 @@ CREATE TABLE IF NOT EXISTS menu_items (
 );
 CREATE INDEX IF NOT EXISTS idx_menu_items_menu_order ON menu_items(menu_id, display_order);
 
--- 11. Services
 CREATE TABLE IF NOT EXISTS services (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -185,7 +182,6 @@ CREATE TABLE IF NOT EXISTS services (
 );
 CREATE INDEX IF NOT EXISTS idx_services_status_order ON services(status, display_order);
 
--- 12. Experts
 CREATE TABLE IF NOT EXISTS experts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   full_name TEXT NOT NULL,
@@ -206,7 +202,6 @@ CREATE TABLE IF NOT EXISTS experts (
 );
 CREATE INDEX IF NOT EXISTS idx_experts_status_order ON experts(status, display_order);
 
--- 13. Volunteers
 CREATE TABLE IF NOT EXISTS volunteers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -224,7 +219,6 @@ CREATE TABLE IF NOT EXISTS volunteers (
 );
 CREATE INDEX IF NOT EXISTS idx_volunteers_status_order ON volunteers(status, display_order);
 
--- 14. Trainings
 CREATE TABLE IF NOT EXISTS trainings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -247,7 +241,6 @@ CREATE TABLE IF NOT EXISTS trainings (
 );
 CREATE INDEX IF NOT EXISTS idx_trainings_status_order ON trainings(status, display_order);
 
--- 15. Blog Categories
 CREATE TABLE IF NOT EXISTS blog_categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE,
@@ -257,7 +250,6 @@ CREATE TABLE IF NOT EXISTS blog_categories (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 16. Blog Tags
 CREATE TABLE IF NOT EXISTS blog_tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE,
@@ -265,7 +257,6 @@ CREATE TABLE IF NOT EXISTS blog_tags (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 17. Blogs
 CREATE TABLE IF NOT EXISTS blogs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -297,7 +288,6 @@ CREATE TABLE IF NOT EXISTS blogs (
 CREATE INDEX IF NOT EXISTS idx_blogs_slug ON blogs(slug);
 CREATE INDEX IF NOT EXISTS idx_blogs_status ON blogs(status);
 
--- 18. Blog Tag Relations
 CREATE TABLE IF NOT EXISTS blog_tag_relations (
   blog_id INTEGER NOT NULL,
   tag_id INTEGER NOT NULL,
@@ -306,7 +296,6 @@ CREATE TABLE IF NOT EXISTS blog_tag_relations (
   FOREIGN KEY (tag_id) REFERENCES blog_tags(id) ON DELETE CASCADE
 );
 
--- 19. Testimonials (Expert Insights)
 CREATE TABLE IF NOT EXISTS testimonials (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   client_name TEXT NOT NULL,
@@ -323,7 +312,6 @@ CREATE TABLE IF NOT EXISTS testimonials (
 );
 CREATE INDEX IF NOT EXISTS idx_testimonials_status_order ON testimonials(status, display_order);
 
--- 20. Contact Submissions
 CREATE TABLE IF NOT EXISTS contact_submissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   full_name TEXT NOT NULL,
@@ -340,7 +328,6 @@ CREATE TABLE IF NOT EXISTS contact_submissions (
 CREATE INDEX IF NOT EXISTS idx_contacts_created ON contact_submissions(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_contacts_read ON contact_submissions(is_read);
 
--- 21. Newsletter Subscribers
 CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL UNIQUE,
@@ -351,7 +338,6 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
 );
 CREATE INDEX IF NOT EXISTS idx_newsletter_email ON newsletter_subscribers(email);
 
--- 22. Activity Logs
 CREATE TABLE IF NOT EXISTS activity_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id INTEGER NULL,
@@ -368,31 +354,30 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_activity_module ON activity_logs(module);
 
--- Schema migrations tracker
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY,
   applied_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `;
 
-export function runMigrations() {
-  const db = getDb();
-  runTransaction(() => {
-    db.exec(SCHEMA_SQL);
-    db.prepare(
-      `INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)`
-    ).run('001_initial_22_tables');
-  });
-  const tables = db
-    .prepare(
-      `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
-    )
-    .all();
+export async function runMigrations() {
+  await execSql(SCHEMA_SQL);
+  await queryRun(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)`, '001_initial_22_tables');
+  await queryRun(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)`, '002_turso_media_blobs');
+  const tables = await queryAll(
+    `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
+  );
   return tables.map((t) => t.name);
 }
 
-// Run directly when executed via CLI
 if (process.argv[1] && process.argv[1].endsWith('migrate.js')) {
-  const tables = runMigrations();
-  console.log(`Migrations complete. Active tables (${tables.length}):`, tables.join(', '));
+  runMigrations()
+    .then((tables) => {
+      console.log(`Migrations complete. Active tables (${tables.length}):`, tables.join(', '));
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Migration failed:', err);
+      process.exit(1);
+    });
 }

@@ -1,6 +1,8 @@
 node_modules/
 client/dist/
+client/public/uploads/
 .env
+.vercel
 server/database/*.db
 server/database/*.db-wal
 server/database/*.db-shm

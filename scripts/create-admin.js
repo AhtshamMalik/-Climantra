@@ -2,7 +2,7 @@
 import readline from 'node:readline';
 import { hashPassword } from '../server/utils/password.js';
 import { runMigrations } from '../server/database/migrate.js';
-import { getDb, runTransaction } from '../server/database/connection.js';
+import { queryGet, queryRun, runTransaction } from '../server/database/connection.js';
 
 function ask(rl, question) {
   return new Promise((resolve) => rl.question(question, (ans) => resolve(ans.trim())));
@@ -21,14 +21,12 @@ function parseArgs() {
 }
 
 async function main() {
-  runMigrations();
-  const db = getDb();
+  await runMigrations();
 
-  // Ensure SUPER_ADMIN role exists
-  db.prepare(
+  await queryRun(
     `INSERT OR IGNORE INTO roles (name, description) VALUES ('SUPER_ADMIN', 'Full system and CMS control')`
-  ).run();
-  const superRole = db.prepare(`SELECT id FROM roles WHERE name = 'SUPER_ADMIN'`).get();
+  );
+  const superRole = await queryGet(`SELECT id FROM roles WHERE name = 'SUPER_ADMIN'`);
 
   const cli = parseArgs();
   let name = cli.name || process.env.ADMIN_NAME || '';
@@ -54,29 +52,36 @@ async function main() {
 
   const hash = await hashPassword(password, 12);
 
-  runTransaction(() => {
-    const existing = db.prepare(`SELECT id FROM admins WHERE email = ?`).get(email);
+  await runTransaction(async (tx) => {
+    const existing = await tx.get(`SELECT id FROM admins WHERE email = ?`, email);
     let adminId;
     if (existing) {
-      db.prepare(
-        `UPDATE admins SET name = ?, password_hash = ?, status = 'active', deleted_at = NULL, updated_at = datetime('now') WHERE id = ?`
-      ).run(name, hash, existing.id);
+      await tx.run(
+        `UPDATE admins SET name = ?, password_hash = ?, status = 'active', deleted_at = NULL, updated_at = datetime('now') WHERE id = ?`,
+        name,
+        hash,
+        existing.id
+      );
       adminId = existing.id;
       console.log(`Updated existing admin user: ${email} (id=${adminId})`);
     } else {
-      const info = db
-        .prepare(
-          `INSERT INTO admins (name, email, password_hash, status) VALUES (?, ?, ?, 'active')`
-        )
-        .run(name, email, hash);
-      adminId = Number(info.lastInsertRowid);
+      const info = await tx.run(
+        `INSERT INTO admins (name, email, password_hash, status) VALUES (?, ?, ?, 'active')`,
+        name,
+        email,
+        hash
+      );
+      adminId = info.lastInsertRowid;
       console.log(`Created SUPER_ADMIN user: ${email} (id=${adminId})`);
     }
 
-    db.prepare(
-      `INSERT OR IGNORE INTO admin_role_relations (admin_id, role_id) VALUES (?, ?)`
-    ).run(adminId, superRole.id);
+    await tx.run(
+      `INSERT OR IGNORE INTO admin_role_relations (admin_id, role_id) VALUES (?, ?)`,
+      adminId,
+      superRole.id
+    );
   });
+  process.exit(0);
 }
 
 main().catch((err) => {

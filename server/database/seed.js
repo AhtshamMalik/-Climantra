@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { UPLOAD_ORIGINAL_DIR } from '../config/env.js';
-import { getDb, runTransaction } from './connection.js';
+import { queryGet, runTransaction } from './connection.js';
 import { runMigrations } from './migrate.js';
 import { ORIGINAL_BLOG_HTML } from './seedData/originalBlog.js';
 
@@ -98,11 +98,10 @@ const PERMISSIONS_LIST = [
   ['logs:read', 'logs', 'View admin activity logs'],
 ];
 
-export function seedDatabase() {
-  runMigrations();
-  const db = getDb();
+export async function seedDatabase() {
+  await runMigrations();
 
-  runTransaction(() => {
+  await runTransaction(async (tx) => {
     // 1. Roles & Permissions
     const rolesDef = [
       ['SUPER_ADMIN', 'Full system control including users, roles, and global settings'],
@@ -110,15 +109,15 @@ export function seedDatabase() {
       ['EDITOR', 'Create and edit assigned content (pages, blogs, services, experts, volunteers, trainings, testimonials)'],
     ];
     for (const [name, description] of rolesDef) {
-      db.prepare(`INSERT OR IGNORE INTO roles (name, description) VALUES (?, ?)`).run(name, description);
+      await tx.run(`INSERT OR IGNORE INTO roles (name, description) VALUES (?, ?)`, name, description);
     }
 
     for (const [code, module, description] of PERMISSIONS_LIST) {
-      db.prepare(`INSERT OR IGNORE INTO permissions (code, module, description) VALUES (?, ?, ?)`).run(code, module, description);
+      await tx.run(`INSERT OR IGNORE INTO permissions (code, module, description) VALUES (?, ?, ?)`, code, module, description);
     }
 
-    const roleRows = Object.fromEntries(db.prepare(`SELECT id, name FROM roles`).all().map((r) => [r.name, r.id]));
-    const permRows = Object.fromEntries(db.prepare(`SELECT id, code FROM permissions`).all().map((p) => [p.code, p.id]));
+    const roleRows = Object.fromEntries((await tx.all(`SELECT id, name FROM roles`)).map((r) => [r.name, r.id]));
+    const permRows = Object.fromEntries((await tx.all(`SELECT id, code FROM permissions`)).map((p) => [p.code, p.id]));
 
     const superPerms = Object.keys(permRows);
     const adminPerms = superPerms.filter((p) => p !== 'users:manage');
@@ -138,17 +137,17 @@ export function seedDatabase() {
       'seo:write',
     ];
 
-    const assignPerms = (roleName, codes) => {
+    const assignPerms = async (roleName, codes) => {
       const rId = roleRows[roleName];
       for (const code of codes) {
         if (permRows[code]) {
-          db.prepare(`INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)`).run(rId, permRows[code]);
+          await tx.run(`INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)`, rId, permRows[code]);
         }
       }
     };
-    assignPerms('SUPER_ADMIN', superPerms);
-    assignPerms('ADMIN', adminPerms);
-    assignPerms('EDITOR', editorPerms);
+    await assignPerms('SUPER_ADMIN', superPerms);
+    await assignPerms('ADMIN', adminPerms);
+    await assignPerms('EDITOR', editorPerms);
 
     // 2. Register all downloaded original assets in `media` table
     const mediaByFilename = {};
@@ -162,16 +161,14 @@ export function seedDatabase() {
         const stat = fs.statSync(fullPath);
         const storedFilename = `original/${filename}`;
         const url = `/uploads/original/${filename}`;
-        const existing = db.prepare(`SELECT id FROM media WHERE stored_filename = ?`).get(storedFilename);
+        const existing = await tx.get(`SELECT id FROM media WHERE stored_filename = ?`, storedFilename);
         if (existing) {
           mediaByFilename[filename] = { id: existing.id, url };
         } else {
-          const info = db
-            .prepare(
+          const info = await tx.run(
               `INSERT INTO media (original_filename, stored_filename, file_path, url, mime_type, file_size, alt_text, description, folder)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            )
-            .run(
+            , 
               filename,
               storedFilename,
               `uploads/original/${filename}`,
@@ -294,9 +291,9 @@ export function seedDatabase() {
     ];
 
     for (const [key, group, val] of settingsSeed) {
-      db.prepare(
+      await tx.run(
         `INSERT OR IGNORE INTO site_settings (setting_key, setting_group, value_json) VALUES (?, ?, ?)`
-      ).run(key, group, JSON.stringify(val));
+      , key, group, JSON.stringify(val));
     }
 
     // 4. Menus & Menu Items
@@ -336,23 +333,21 @@ export function seedDatabase() {
     ];
 
     for (const m of menuDefs) {
-      let existingMenu = db.prepare(`SELECT id FROM menus WHERE slug = ?`).get(m.slug);
+      let existingMenu = await tx.get(`SELECT id FROM menus WHERE slug = ?`, m.slug);
       if (!existingMenu) {
-        const info = db
-          .prepare(`INSERT INTO menus (name, slug, location, description) VALUES (?, ?, ?, ?)`)
-          .run(m.name, m.slug, m.location, m.description);
+        const info = await tx.run(`INSERT INTO menus (name, slug, location, description) VALUES (?, ?, ?, ?)`, m.name, m.slug, m.location, m.description);
         const menuId = Number(info.lastInsertRowid);
         for (const item of m.items) {
-          db.prepare(
+          await tx.run(
             `INSERT INTO menu_items (menu_id, label, url, target, is_external, is_visible, display_order)
              VALUES (?, ?, ?, '_self', 0, 1, ?)`
-          ).run(menuId, item.label, item.url, item.order);
+          , menuId, item.label, item.url, item.order);
         }
       }
     }
 
     // 5. Consultancy Services (All 6 Original Services)
-    const servicesCount = db.prepare(`SELECT COUNT(*) AS c FROM services`).get().c;
+    const servicesCount = (await tx.get(`SELECT COUNT(*) AS c FROM services`)).c;
     if (servicesCount === 0) {
       const servicesSeed = [
         {
@@ -476,10 +471,10 @@ export function seedDatabase() {
       ];
 
       for (const s of servicesSeed) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO services (title, slug, short_description, description, features_json, featured_media_id, icon, category, external_url, display_order, status)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`
-        ).run(
+        , 
           s.title,
           s.slug,
           s.short_description,
@@ -495,7 +490,7 @@ export function seedDatabase() {
     }
 
     // 6. Experts (All 8 Original Climantra Experts)
-    const expertsCount = db.prepare(`SELECT COUNT(*) AS c FROM experts`).get().c;
+    const expertsCount = (await tx.get(`SELECT COUNT(*) AS c FROM experts`)).c;
     if (expertsCount === 0) {
       const expertsSeed = [
         {
@@ -605,10 +600,10 @@ export function seedDatabase() {
       ];
 
       for (const ex of expertsSeed) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO experts (full_name, designation, location, biography, profile_media_id, expertise, experience, social_links_json, is_featured, display_order, status)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`
-        ).run(
+        , 
           ex.full_name,
           ex.designation,
           ex.location,
@@ -624,7 +619,7 @@ export function seedDatabase() {
     }
 
     // 7. Volunteers (All 7 Original Climantra Volunteers)
-    const volCount = db.prepare(`SELECT COUNT(*) AS c FROM volunteers`).get().c;
+    const volCount = (await tx.get(`SELECT COUNT(*) AS c FROM volunteers`)).c;
     if (volCount === 0) {
       const volunteersSeed = [
         { name: 'Aima Asim Khan', position: 'Volunteer', img: 'aima-asim.webp', featured: 0, order: 1, desc: 'Contributing to Climantra environmental awareness campaigns and youth climate advocacy.' },
@@ -636,15 +631,15 @@ export function seedDatabase() {
         { name: 'SANA ULLAH FAROOQI', position: 'Volunteer', img: 'sanaullah.webp', featured: 1, order: 7, desc: 'Supporting Climantra climate action events, workshops, and community green campaigns.' },
       ];
       for (const v of volunteersSeed) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO volunteers (name, position, description, profile_media_id, social_links_json, is_featured, display_order, status)
            VALUES (?, ?, ?, ?, '{}', ?, ?, 'published')`
-        ).run(v.name, v.position, v.desc, mId(v.img), v.featured, v.order);
+        , v.name, v.position, v.desc, mId(v.img), v.featured, v.order);
       }
     }
 
     // 8. Trainings (All 3 Genuine Climantra Trainings)
-    const trainCount = db.prepare(`SELECT COUNT(*) AS c FROM trainings`).get().c;
+    const trainCount = (await tx.get(`SELECT COUNT(*) AS c FROM trainings`)).c;
     if (trainCount === 0) {
       const brochureId = mId('Climantra-Professional-Training-Programe_compressed.pdf');
       const trainingsSeed = [
@@ -692,10 +687,10 @@ export function seedDatabase() {
         },
       ];
       for (const t of trainingsSeed) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO trainings (title, slug, description, featured_media_id, brochure_media_id, event_date, schedule_text, location, registration_url, category, display_order, status)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`
-        ).run(
+        , 
           t.title,
           t.slug,
           t.description,
@@ -712,7 +707,7 @@ export function seedDatabase() {
     }
 
     // 9. Testimonials / Expert Insights (4 Original Entries)
-    const testCount = db.prepare(`SELECT COUNT(*) AS c FROM testimonials`).get().c;
+    const testCount = (await tx.get(`SELECT COUNT(*) AS c FROM testimonials`)).c;
     if (testCount === 0) {
       const testSeed = [
         {
@@ -753,10 +748,10 @@ export function seedDatabase() {
         },
       ];
       for (const ts of testSeed) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO testimonials (client_name, designation, profile_media_id, content, rating, display_order, status)
            VALUES (?, ?, ?, ?, ?, ?, 'published')`
-        ).run(ts.client_name, ts.designation, mId(ts.img), ts.content, ts.rating, ts.order);
+        , ts.client_name, ts.designation, mId(ts.img), ts.content, ts.rating, ts.order);
       }
     }
 
@@ -767,9 +762,9 @@ export function seedDatabase() {
       ['ESG & Sustainability', 'esg-sustainability', 'IFRS S1/S2, GRI reporting, and corporate ESG leadership'],
     ];
     for (const [name, slug, desc] of catDefs) {
-      db.prepare(`INSERT OR IGNORE INTO blog_categories (name, slug, description) VALUES (?, ?, ?)`).run(name, slug, desc);
+      await tx.run(`INSERT OR IGNORE INTO blog_categories (name, slug, description) VALUES (?, ?, ?)`, name, slug, desc);
     }
-    const eduCat = db.prepare(`SELECT id FROM blog_categories WHERE slug = 'environmental-education'`).get();
+    const eduCat = await tx.get(`SELECT id FROM blog_categories WHERE slug = 'environmental-education'`);
 
     const tagNames = [
       ['Environmental Education', 'environmental-education'],
@@ -780,20 +775,18 @@ export function seedDatabase() {
       ['UNESCO ESD', 'unesco-esd'],
     ];
     for (const [name, slug] of tagNames) {
-      db.prepare(`INSERT OR IGNORE INTO blog_tags (name, slug) VALUES (?, ?)`).run(name, slug);
+      await tx.run(`INSERT OR IGNORE INTO blog_tags (name, slug) VALUES (?, ?)`, name, slug);
     }
 
-    const blogCount = db.prepare(`SELECT COUNT(*) AS c FROM blogs`).get().c;
+    const blogCount = (await tx.get(`SELECT COUNT(*) AS c FROM blogs`)).c;
     if (blogCount === 0) {
-      const blogInfo = db
-        .prepare(
+      const blogInfo = await tx.run(
           `INSERT INTO blogs (
             title, slug, legacy_slug, excerpt, content_html, featured_media_id, author_name, category_id,
             meta_title, meta_description, meta_keywords, canonical_url, og_title, og_description, og_image_media_id,
             robots, publish_date, status
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'index, follow', ?, 'published')`
-        )
-        .run(
+        , 
           'Environmental Education: From Knowledge to Responsible Action',
           'environmental-education-from-knowledge-to-responsible-action',
           'hello-world',
@@ -812,25 +805,23 @@ export function seedDatabase() {
           '2026-06-17T19:52:54Z'
         );
       const blogId = Number(blogInfo.lastInsertRowid);
-      const allTags = db.prepare(`SELECT id FROM blog_tags`).all();
+      const allTags = await tx.all(`SELECT id FROM blog_tags`);
       for (const tg of allTags) {
-        db.prepare(`INSERT OR IGNORE INTO blog_tag_relations (blog_id, tag_id) VALUES (?, ?)`).run(blogId, tg.id);
+        await tx.run(`INSERT OR IGNORE INTO blog_tag_relations (blog_id, tag_id) VALUES (?, ?)`, blogId, tg.id);
       }
     }
 
     // 11. Pages & Visual Page Builder Sections (All 10 Core Public Pages)
-    const pagesCount = db.prepare(`SELECT COUNT(*) AS c FROM pages`).get().c;
+    const pagesCount = (await tx.get(`SELECT COUNT(*) AS c FROM pages`)).c;
     if (pagesCount === 0) {
-      const createPageWithSections = (pageData, sections) => {
-        const info = db
-          .prepare(
+      const createPageWithSections = async (pageData, sections) => {
+        const info = await tx.run(
             `INSERT INTO pages (
               title, slug, template, status, is_homepage, is_system, excerpt,
               seo_title, seo_description, seo_keywords, canonical_url,
               og_title, og_description, og_image_media_id, robots, published_at
             ) VALUES (?, ?, ?, 'published', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'index, follow', datetime('now'))`
-          )
-          .run(
+          , 
             pageData.title,
             pageData.slug,
             pageData.template || 'default',
@@ -845,11 +836,11 @@ export function seedDatabase() {
             mId(pageData.og_image || 'a-dandelion-in-the-grass-is-illuminated-by-a-ray-o-2022-01-12-05-19-52-utc-1.jpg')
           );
         const pageId = Number(info.lastInsertRowid);
-        sections.forEach((sec, idx) => {
-          db.prepare(
+        for (let idx = 0; idx < sections.length; idx++) { const sec = sections[idx];
+          await tx.run(
             `INSERT INTO page_sections (page_id, section_type, section_key, title, subtitle, description, config_json, is_visible, display_order)
              VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
-          ).run(
+          , 
             pageId,
             sec.section_type,
             sec.section_key || `sec_${idx + 1}`,
@@ -857,13 +848,12 @@ export function seedDatabase() {
             sec.subtitle || '',
             sec.description || '',
             JSON.stringify(sec.config || {}),
-            idx + 1
-          );
-        });
+            idx + 1);
+        }
       };
 
       // --- PAGE 1: HOME ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Home',
           slug: 'home',
@@ -1249,7 +1239,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 2: ABOUT ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'About',
           slug: 'about',
@@ -1399,7 +1389,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 3: EXPERTS ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Experts',
           slug: 'experts',
@@ -1479,7 +1469,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 4: VOLUNTEERS ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Volunteers',
           slug: 'volunteers',
@@ -1546,7 +1536,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 5: SERVICES ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Services',
           slug: 'services',
@@ -1603,7 +1593,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 6: TRAININGS ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Trainings',
           slug: 'trainings',
@@ -1677,7 +1667,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 7: CONTACT ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Contact',
           slug: 'contact',
@@ -1717,7 +1707,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 8: OFFICIAL DOCUMENTS & DOWNLOADS ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Official Documents & Downloads',
           slug: 'official-documents-downloads',
@@ -1757,7 +1747,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 9: BLOG LISTING ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Blog',
           slug: 'blog',
@@ -1790,7 +1780,7 @@ export function seedDatabase() {
       );
 
       // --- PAGE 10: INSIGHTS ---
-      createPageWithSections(
+      await createPageWithSections(
         {
           title: 'Insights',
           slug: 'insights',
@@ -1848,21 +1838,28 @@ export function seedDatabase() {
   });
 
   const stats = {
-    media: db.prepare(`SELECT COUNT(*) AS c FROM media`).get().c,
-    pages: db.prepare(`SELECT COUNT(*) AS c FROM pages`).get().c,
-    sections: db.prepare(`SELECT COUNT(*) AS c FROM page_sections`).get().c,
-    services: db.prepare(`SELECT COUNT(*) AS c FROM services`).get().c,
-    experts: db.prepare(`SELECT COUNT(*) AS c FROM experts`).get().c,
-    volunteers: db.prepare(`SELECT COUNT(*) AS c FROM volunteers`).get().c,
-    trainings: db.prepare(`SELECT COUNT(*) AS c FROM trainings`).get().c,
-    blogs: db.prepare(`SELECT COUNT(*) AS c FROM blogs`).get().c,
-    testimonials: db.prepare(`SELECT COUNT(*) AS c FROM testimonials`).get().c,
-    menus: db.prepare(`SELECT COUNT(*) AS c FROM menus`).get().c,
+    media: (await queryGet('SELECT COUNT(*) AS c FROM media')).c,
+    pages: (await queryGet('SELECT COUNT(*) AS c FROM pages')).c,
+    sections: (await queryGet('SELECT COUNT(*) AS c FROM page_sections')).c,
+    services: (await queryGet('SELECT COUNT(*) AS c FROM services')).c,
+    experts: (await queryGet('SELECT COUNT(*) AS c FROM experts')).c,
+    volunteers: (await queryGet('SELECT COUNT(*) AS c FROM volunteers')).c,
+    trainings: (await queryGet('SELECT COUNT(*) AS c FROM trainings')).c,
+    blogs: (await queryGet('SELECT COUNT(*) AS c FROM blogs')).c,
+    testimonials: (await queryGet('SELECT COUNT(*) AS c FROM testimonials')).c,
+    menus: (await queryGet('SELECT COUNT(*) AS c FROM menus')).c,
   };
   return stats;
 }
 
 if (process.argv[1] && process.argv[1].endsWith('seed.js')) {
-  const stats = seedDatabase();
-  console.log('Climantra SQLite database seeded successfully:', stats);
+  seedDatabase()
+    .then((stats) => {
+      console.log('Climantra database seeded successfully:', stats);
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Seed failed:', err);
+      process.exit(1);
+    });
 }

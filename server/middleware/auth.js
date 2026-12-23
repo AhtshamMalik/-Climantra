@@ -10,8 +10,8 @@ export function verifyToken(token) {
   return jwt.verify(token, env.JWT_SECRET);
 }
 
-export function loadAdminWithRoles(adminId) {
-  const admin = queryGet(
+export async function loadAdminWithRoles(adminId) {
+  const admin = await queryGet(
     `SELECT a.id, a.name, a.email, a.status, a.avatar_media_id, a.last_login_at, a.created_at,
             m.url AS avatar_url
      FROM admins a
@@ -21,20 +21,22 @@ export function loadAdminWithRoles(adminId) {
   );
   if (!admin || admin.status !== 'active') return null;
 
-  const roles = queryAll(
+  const roles = await queryAll(
     `SELECT r.id, r.name
      FROM roles r
      JOIN admin_role_relations arr ON arr.role_id = r.id
      WHERE arr.admin_id = ?`,
     admin.id
   );
-  const permissions = queryAll(
-    `SELECT DISTINCT p.code
-     FROM permissions p
-     JOIN role_permissions rp ON rp.permission_id = p.id
-     JOIN admin_role_relations arr ON arr.role_id = rp.role_id
-     WHERE arr.admin_id = ?`,
-    admin.id
+  const permissions = (
+    await queryAll(
+      `SELECT DISTINCT p.code
+       FROM permissions p
+       JOIN role_permissions rp ON rp.permission_id = p.id
+       JOIN admin_role_relations arr ON arr.role_id = rp.role_id
+       WHERE arr.admin_id = ?`,
+      admin.id
+    )
   ).map((p) => p.code);
 
   return {
@@ -52,7 +54,7 @@ export function extractTokenFromRequest(req) {
   return null;
 }
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   try {
     const token = extractTokenFromRequest(req);
     if (!token) {
@@ -62,28 +64,28 @@ export function requireAuth(req, res, next) {
     if (decoded.type && decoded.type !== 'admin_session') {
       return res.status(401).json({ success: false, message: 'Invalid session token' });
     }
-    const admin = loadAdminWithRoles(decoded.sub);
+    const admin = await loadAdminWithRoles(decoded.sub);
     if (!admin) {
       return res.status(401).json({ success: false, message: 'Account inactive or not found' });
     }
     req.user = admin;
     return next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ success: false, message: 'Invalid or expired authentication token' });
   }
 }
 
-export function optionalAuth(req, _res, next) {
+export async function optionalAuth(req, _res, next) {
   try {
     const token = extractTokenFromRequest(req);
     if (token) {
       const decoded = verifyToken(token);
       if (!decoded.type || decoded.type === 'admin_session') {
-        const admin = loadAdminWithRoles(decoded.sub);
+        const admin = await loadAdminWithRoles(decoded.sub);
         if (admin) req.user = admin;
       }
     }
-  } catch (_) {
+  } catch {
     // ignore invalid optional token
   }
   next();

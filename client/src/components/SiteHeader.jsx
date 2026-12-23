@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu, X, Search, ChevronDown, Facebook, Instagram, Linkedin, Youtube, MessageCircle } from 'lucide-react';
 import { useSite } from '../context/SiteContext';
+import OptimizedImage from '../utils/imageHelper';
 
 function SocialLinks({ social = {}, className = '' }) {
   const links = [
@@ -65,10 +66,15 @@ export default function SiteHeader() {
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label={branding.siteName || 'Climantra'}>
             {branding.primaryLogoUrl ? (
-              <img
+              <OptimizedImage
                 src={branding.primaryLogoUrl}
                 alt={branding.siteName || 'Climantra'}
-                className="h-14 lg:h-16 w-auto object-contain"
+                variant="logo"
+                width={64}
+                height={64}
+                loading="eager"
+                decoding="sync"
+                className="h-14 lg:h-16 w-14 lg:w-16 object-contain"
               />
             ) : (
               <span className="font-heading text-2xl font-bold text-[#294145]">

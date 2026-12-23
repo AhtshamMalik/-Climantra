@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import { ArrowLeft, Calendar, Eye, Tag, User } from 'lucide-react';
 import api from '../services/api';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
+import OptimizedImage from '../utils/imageHelper';
 import NotFoundPage from './NotFoundPage';
 
 export default function BlogDetailPage({ forcedSlug }) {
@@ -74,9 +75,15 @@ export default function BlogDetailPage({ forcedSlug }) {
       {/* Banner */}
       <div className="relative bg-[#294145] text-white py-16 md:py-20 overflow-hidden">
         {post.featured_image_url && (
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-25"
-            style={{ backgroundImage: `url('${post.featured_image_url}')` }}
+          <OptimizedImage
+            src={post.featured_image_url}
+            alt=""
+            aria-hidden="true"
+            variant="hero"
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-25"
           />
         )}
         <div className="relative z-10 climantra-container max-w-4xl">
@@ -114,9 +121,12 @@ export default function BlogDetailPage({ forcedSlug }) {
       <div className="climantra-container max-w-4xl py-12 md:py-16">
         {post.featured_image_url && (
           <div className="rounded-3xl overflow-hidden climantra-card-shadow mb-10">
-            <img
+            <OptimizedImage
               src={post.featured_image_url}
               alt={post.featured_image_alt || post.title}
+              variant="full"
+              sizes="(max-width: 896px) 94vw, 850px"
+              loading="eager"
               className="w-full max-h-[460px] object-cover"
             />
           </div>
@@ -145,7 +155,15 @@ export default function BlogDetailPage({ forcedSlug }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
               {state.related.map((r) => (
                 <Link key={r.id} to={`/blog/${r.slug}`} className="bg-white rounded-2xl overflow-hidden climantra-card-shadow hover:-translate-y-1 transition-transform">
-                  {r.featured_image_url && <img src={r.featured_image_url} alt={r.title} className="w-full h-36 object-cover" />}
+                  {r.featured_image_url && (
+                    <OptimizedImage
+                      src={r.featured_image_url}
+                      alt={r.title}
+                      variant="card"
+                      sizes="(max-width: 640px) 92vw, 280px"
+                      className="w-full h-36 object-cover"
+                    />
+                  )}
                   <div className="p-4">
                     <h3 className="font-heading text-lg text-[#294145] line-clamp-2">{r.title}</h3>
                   </div>

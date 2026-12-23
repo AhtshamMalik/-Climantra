@@ -17,17 +17,26 @@ import {
   X,
 } from 'lucide-react';
 import api from '../../services/api';
+import OptimizedImage from '../../utils/imageHelper';
 import { ActionButton, SectionHeading } from './HeroAndContentSections';
 
 const PILLAR_ICONS = { Briefcase, GraduationCap, Users };
 
-export function ServicesGridSection({ section }) {
+export function ServicesGridSection({ section, collections }) {
   const cfg = section.config || {};
-  const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(cfg.variant !== 'pillars_overlap');
+  const preloaded = cfg.variant !== 'pillars_overlap' && Array.isArray(collections?.services)
+    ? collections.services.slice(0, cfg.limit || 50)
+    : null;
+  const [services, setServices] = useState(preloaded || []);
+  const [loading, setLoading] = useState(cfg.variant !== 'pillars_overlap' && !preloaded);
 
   useEffect(() => {
     if (cfg.variant === 'pillars_overlap') return;
+    if (Array.isArray(collections?.services)) {
+      setServices(collections.services.slice(0, cfg.limit || 50));
+      setLoading(false);
+      return;
+    }
     let active = true;
     api
       .get(`/public/services?limit=${cfg.limit || 50}`)
@@ -37,7 +46,7 @@ export function ServicesGridSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.variant, cfg.limit]);
+  }, [cfg.variant, cfg.limit, collections?.services]);
 
   // Overlapping 3-Pillar Strip right beneath the Hero Carousel
   if (cfg.variant === 'pillars_overlap') {
@@ -58,7 +67,7 @@ export function ServicesGridSection({ section }) {
                     <div className="w-14 h-14 rounded-full bg-[#F4F9F0] text-[#6EA343] flex items-center justify-center mb-5">
                       <Icon className="w-7 h-7" />
                     </div>
-                    <h3 className="font-heading text-2xl font-semibold text-[#294145] mb-4">{p.title}</h3>
+                    <h2 className="font-heading text-2xl font-semibold text-[#294145] mb-4">{p.title}</h2>
                     <ul className="space-y-2 mb-6">
                       {(p.items || []).map((item, i) => (
                         <li key={i} className="flex items-start gap-2 text-sm text-[#555555]">
@@ -130,9 +139,11 @@ export function ServicesGridSection({ section }) {
               >
                 <div className="relative h-52 overflow-hidden bg-[#294145]">
                   {srv.featured_image_url && (
-                    <img
+                    <OptimizedImage
                       src={srv.featured_image_url}
                       alt={srv.featured_image_alt || srv.title}
+                      variant="card"
+                      sizes="(max-width: 768px) 92vw, (max-width: 1024px) 46vw, 355px"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
                     />
@@ -159,7 +170,11 @@ export function ServicesGridSection({ section }) {
                     </ul>
                   )}
                   <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-2">
-                    <Link to={`/contact?subject=${encodeURIComponent(srv.title)}`} className="text-sm font-semibold text-[#6EA343] hover:text-[#294145]">
+                    <Link
+                      to={`/contact?subject=${encodeURIComponent(srv.title)}`}
+                      aria-label={`Request Advisory for ${srv.title}`}
+                      className="text-sm font-semibold text-[#6EA343] hover:text-[#294145]"
+                    >
                       Request Advisory →
                     </Link>
                     {srv.external_url && (
@@ -183,12 +198,19 @@ export function ServicesGridSection({ section }) {
   );
 }
 
-export function ExpertsGridSection({ section }) {
+export function ExpertsGridSection({ section, collections }) {
   const cfg = section.config || {};
-  const [experts, setExperts] = useState([]);
+  const preloaded = Array.isArray(collections?.experts)
+    ? collections.experts.slice(0, cfg.limit || 50)
+    : null;
+  const [experts, setExperts] = useState(preloaded || []);
   const [selected, setSelected] = useState(null);
 
   useEffect(() => {
+    if (Array.isArray(collections?.experts)) {
+      setExperts(collections.experts.slice(0, cfg.limit || 50));
+      return;
+    }
     let active = true;
     const params = new URLSearchParams({
       limit: String(cfg.limit || 50),
@@ -201,7 +223,7 @@ export function ExpertsGridSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.featuredOnly, cfg.limit]);
+  }, [cfg.featuredOnly, cfg.limit, collections?.experts]);
 
   return (
     <section className="py-16 md:py-24" style={{ backgroundColor: cfg.backgroundColor || '#FFFFFF' }}>
@@ -220,9 +242,11 @@ export function ExpertsGridSection({ section }) {
             >
               <div className="relative h-64 bg-[#EDF3F8] overflow-hidden">
                 {ex.profile_image_url ? (
-                  <img
+                  <OptimizedImage
                     src={ex.profile_image_url}
                     alt={ex.full_name}
+                    variant="card"
+                    sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 265px"
                     className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
                   />
@@ -297,9 +321,12 @@ export function ExpertsGridSection({ section }) {
             </button>
             <div className="flex items-center gap-4 mb-5">
               {selected.profile_image_url && (
-                <img
+                <OptimizedImage
                   src={selected.profile_image_url}
                   alt={selected.full_name}
+                  variant="logo"
+                  width={80}
+                  height={80}
                   className="w-20 h-20 rounded-full object-cover object-top border-2 border-[#6EA343]"
                 />
               )}
@@ -333,11 +360,18 @@ export function ExpertsGridSection({ section }) {
   );
 }
 
-export function VolunteerGridSection({ section }) {
+export function VolunteerGridSection({ section, collections }) {
   const cfg = section.config || {};
-  const [volunteers, setVolunteers] = useState([]);
+  const preloaded = Array.isArray(collections?.volunteers)
+    ? collections.volunteers.slice(0, cfg.limit || 50)
+    : null;
+  const [volunteers, setVolunteers] = useState(preloaded || []);
 
   useEffect(() => {
+    if (Array.isArray(collections?.volunteers)) {
+      setVolunteers(collections.volunteers.slice(0, cfg.limit || 50));
+      return;
+    }
     let active = true;
     const params = new URLSearchParams({
       limit: String(cfg.limit || 50),
@@ -350,7 +384,7 @@ export function VolunteerGridSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.featuredOnly, cfg.limit]);
+  }, [cfg.featuredOnly, cfg.limit, collections?.volunteers]);
 
   return (
     <section className="py-16 md:py-24" style={{ backgroundColor: cfg.backgroundColor || '#FFFFFF' }}>
@@ -368,9 +402,11 @@ export function VolunteerGridSection({ section }) {
             >
               <div className="h-64 bg-[#F4F9F0] overflow-hidden">
                 {vol.profile_image_url ? (
-                  <img
+                  <OptimizedImage
                     src={vol.profile_image_url}
                     alt={vol.name}
+                    variant="card"
+                    sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 265px"
                     className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
                   />
@@ -398,11 +434,18 @@ export function VolunteerGridSection({ section }) {
   );
 }
 
-export function TrainingGridSection({ section }) {
+export function TrainingGridSection({ section, collections }) {
   const cfg = section.config || {};
-  const [trainings, setTrainings] = useState([]);
+  const preloaded = Array.isArray(collections?.trainings)
+    ? collections.trainings.slice(0, cfg.limit || 50)
+    : null;
+  const [trainings, setTrainings] = useState(preloaded || []);
 
   useEffect(() => {
+    if (Array.isArray(collections?.trainings)) {
+      setTrainings(collections.trainings.slice(0, cfg.limit || 50));
+      return;
+    }
     let active = true;
     api
       .get(`/public/trainings?limit=${cfg.limit || 50}`)
@@ -411,7 +454,7 @@ export function TrainingGridSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.limit]);
+  }, [cfg.limit, collections?.trainings]);
 
   return (
     <section className="py-16 md:py-24" style={{ backgroundColor: cfg.backgroundColor || '#F9F9F9' }}>
@@ -430,9 +473,11 @@ export function TrainingGridSection({ section }) {
             >
               <div className="relative h-52 bg-[#294145] overflow-hidden">
                 {tr.featured_image_url && (
-                  <img
+                  <OptimizedImage
                     src={tr.featured_image_url}
                     alt={tr.title}
+                    variant="card"
+                    sizes="(max-width: 768px) 92vw, (max-width: 1024px) 46vw, 355px"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
@@ -497,14 +542,22 @@ export function TrainingGridSection({ section }) {
   );
 }
 
-export function BlogGridSection({ section }) {
+export function BlogGridSection({ section, collections }) {
   const cfg = section.config || {};
-  const [data, setData] = useState({ items: [], categories: [], tags: [], totalPages: 1, page: 1 });
+  const preloaded = collections?.blogs || null;
+  const [data, setData] = useState(
+    preloaded || { items: [], categories: [], tags: [], totalPages: 1, page: 1 }
+  );
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [tag, setTag] = useState('');
 
   useEffect(() => {
+    const hasFilter = Boolean(search || category || tag);
+    if (!hasFilter && collections?.blogs) {
+      setData(collections.blogs);
+      return;
+    }
     let active = true;
     const params = new URLSearchParams({ limit: String(cfg.limit || 12) });
     if (search) params.set('search', search);
@@ -517,7 +570,7 @@ export function BlogGridSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.limit, search, category, tag]);
+  }, [cfg.limit, search, category, tag, collections?.blogs]);
 
   return (
     <section className="py-16 md:py-24" style={{ backgroundColor: cfg.backgroundColor || '#FFFFFF' }}>
@@ -583,9 +636,11 @@ export function BlogGridSection({ section }) {
               >
                 <Link to={`/blog/${post.slug}`} className="block h-52 bg-[#294145] overflow-hidden relative">
                   {post.featured_image_url && (
-                    <img
+                    <OptimizedImage
                       src={post.featured_image_url}
                       alt={post.title}
+                      variant="card"
+                      sizes="(max-width: 768px) 92vw, 520px"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                       loading="lazy"
                     />
@@ -630,11 +685,18 @@ export function BlogGridSection({ section }) {
   );
 }
 
-export function TestimonialsSection({ section }) {
+export function TestimonialsSection({ section, collections }) {
   const cfg = section.config || {};
-  const [items, setItems] = useState([]);
+  const preloaded = Array.isArray(collections?.testimonials)
+    ? collections.testimonials.slice(0, cfg.limit || 20)
+    : null;
+  const [items, setItems] = useState(preloaded || []);
 
   useEffect(() => {
+    if (Array.isArray(collections?.testimonials)) {
+      setItems(collections.testimonials.slice(0, cfg.limit || 20));
+      return;
+    }
     let active = true;
     api
       .get(`/public/testimonials?limit=${cfg.limit || 20}`)
@@ -643,7 +705,7 @@ export function TestimonialsSection({ section }) {
     return () => {
       active = false;
     };
-  }, [cfg.limit]);
+  }, [cfg.limit, collections?.testimonials]);
 
   return (
     <section className="py-16 md:py-24" style={{ backgroundColor: cfg.backgroundColor || '#FFFFFF' }}>
@@ -674,9 +736,12 @@ export function TestimonialsSection({ section }) {
                 </div>
                 <div className="flex items-center gap-3.5 pt-3 border-t border-gray-100">
                   {ts.profile_image_url ? (
-                    <img
+                    <OptimizedImage
                       src={ts.profile_image_url}
                       alt={ts.client_name}
+                      variant="logo"
+                      width={48}
+                      height={48}
                       className="w-12 h-12 rounded-full object-cover object-top border-2 border-[#6EA343]"
                       loading="lazy"
                     />

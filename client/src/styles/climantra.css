@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Oswald Fallback';
+  src: local('Arial Narrow'), local('Arial');
+  size-adjust: 88%;
+  ascent-override: 112%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Segoe UI'), local('Arial');
+  size-adjust: 108%;
+  ascent-override: 98%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
 :root {
   --climantra-primary: #6EA343;
   --climantra-secondary: #294145;
@@ -9,8 +27,8 @@
   --climantra-mint: #F4F9F0;
   --climantra-ice: #EDF3F8;
   --climantra-offwhite: #F9F9F9;
-  --climantra-font-heading: 'Oswald', sans-serif;
-  --climantra-font-body: 'Poppins', sans-serif;
+  --climantra-font-heading: 'Oswald', 'Oswald Fallback', sans-serif;
+  --climantra-font-body: 'Poppins', 'Poppins Fallback', sans-serif;
   --climantra-container: 1140px;
   --climantra-btn-radius: 20px;
 }
@@ -34,6 +52,24 @@
     font-weight: 600;
     line-height: 1.22;
   }
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 650px;
+}
+
+@keyframes climantraFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hero-slide-fade {
+  animation: climantraFadeIn 0.35s ease-out;
 }
 
 .climantra-container {

@@ -26,24 +26,32 @@ function buildMenuTree(items) {
   return roots;
 }
 
+function setPublicCache(res, sMaxAge = 60, swr = 300) {
+  res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=${swr}`);
+}
+
 router.get('/bootstrap', async (_req, res, next) => {
   try {
-    const settingsRows = await queryAll(`SELECT setting_key, value_json FROM site_settings`);
+    const [settingsRows, menusRows, allMenuItems] = await Promise.all([
+      queryAll(`SELECT setting_key, value_json FROM site_settings`),
+      queryAll(`SELECT id, name, slug, location FROM menus`),
+      queryAll(
+        `SELECT id, menu_id, parent_id, label, url, target, is_external, display_order
+         FROM menu_items WHERE is_visible = 1 ORDER BY display_order ASC, id ASC`
+      ),
+    ]);
+
     const settings = {};
     for (const r of settingsRows) settings[r.setting_key] = safeJson(r.value_json, {});
 
-    const menusRows = await queryAll(`SELECT id, name, slug, location FROM menus`);
     const menus = {};
     for (const m of menusRows) {
-      const items = await queryAll(
-        `SELECT id, menu_id, parent_id, label, url, target, is_external, display_order
-         FROM menu_items WHERE menu_id = ? AND is_visible = 1 ORDER BY display_order ASC, id ASC`,
-        m.id
-      );
+      const items = allMenuItems.filter((it) => it.menu_id === m.id);
       menus[m.slug] = { ...m, items: buildMenuTree(items) };
       if (!menus[m.location]) menus[m.location] = menus[m.slug];
     }
 
+    setPublicCache(res, 60, 300);
     res.json({ success: true, data: { settings, menus } });
   } catch (err) {
     next(err);
@@ -88,7 +96,97 @@ router.get('/pages/:slug', optionalAuth, async (req, res, next) => {
       is_visible: Boolean(s.is_visible),
     }));
 
-    res.json({ success: true, data: { page, sections, isPreview: allowDraft && page.status !== 'published' } });
+    let collections = undefined;
+    if (req.query.withCollections === '1') {
+      const tasks = {};
+      for (const sec of sections) {
+        const cfg = sec.config || {};
+        if (sec.section_type === 'services_grid' && cfg.variant !== 'pillars_overlap' && !tasks.services) {
+          const limit = Math.min(Number(cfg.limit || 50), 100);
+          tasks.services = queryAll(
+            `SELECT s.*, m.url AS featured_image_url, m.alt_text AS featured_image_alt
+             FROM services s LEFT JOIN media m ON m.id = s.featured_media_id
+             WHERE s.status = 'published' AND s.deleted_at IS NULL
+             ORDER BY s.display_order ASC, s.id ASC LIMIT ?`,
+            limit
+          ).then((rows) => rows.map((r) => ({ ...r, features: safeJson(r.features_json, []) })));
+        } else if (sec.section_type === 'experts_grid' && !tasks.experts) {
+          const limit = Math.min(Number(cfg.limit || 50), 100);
+          const featuredSql = cfg.featuredOnly ? 'AND e.is_featured = 1' : '';
+          tasks.experts = queryAll(
+            `SELECT e.*, m.url AS profile_image_url, m.alt_text AS profile_image_alt
+             FROM experts e LEFT JOIN media m ON m.id = e.profile_media_id
+             WHERE e.status = 'published' AND e.deleted_at IS NULL ${featuredSql}
+             ORDER BY e.display_order ASC, e.id ASC LIMIT ?`,
+            limit
+          ).then((rows) => rows.map((r) => ({ ...r, social_links: safeJson(r.social_links_json, {}) })));
+        } else if (sec.section_type === 'volunteer_grid' && !tasks.volunteers) {
+          const limit = Math.min(Number(cfg.limit || 50), 100);
+          const featuredSql = cfg.featuredOnly ? 'AND v.is_featured = 1' : '';
+          tasks.volunteers = queryAll(
+            `SELECT v.*, m.url AS profile_image_url, m.alt_text AS profile_image_alt
+             FROM volunteers v LEFT JOIN media m ON m.id = v.profile_media_id
+             WHERE v.status = 'published' AND v.deleted_at IS NULL ${featuredSql}
+             ORDER BY v.display_order ASC, v.id ASC LIMIT ?`,
+            limit
+          ).then((rows) => rows.map((r) => ({ ...r, social_links: safeJson(r.social_links_json, {}) })));
+        } else if (sec.section_type === 'training_grid' && !tasks.trainings) {
+          const limit = Math.min(Number(cfg.limit || 50), 100);
+          tasks.trainings = queryAll(
+            `SELECT t.*, m.url AS featured_image_url, m.alt_text AS featured_image_alt,
+                    b.url AS brochure_url, b.original_filename AS brochure_filename
+             FROM trainings t
+             LEFT JOIN media m ON m.id = t.featured_media_id
+             LEFT JOIN media b ON b.id = t.brochure_media_id
+             WHERE t.status = 'published' AND t.deleted_at IS NULL
+             ORDER BY t.display_order ASC, t.id ASC LIMIT ?`,
+            limit
+          );
+        } else if (sec.section_type === 'testimonials' && !tasks.testimonials) {
+          const limit = Math.min(Number(cfg.limit || 20), 100);
+          tasks.testimonials = queryAll(
+            `SELECT t.*, m.url AS profile_image_url, m.alt_text AS profile_image_alt
+             FROM testimonials t LEFT JOIN media m ON m.id = t.profile_media_id
+             WHERE t.status = 'published' AND t.deleted_at IS NULL
+             ORDER BY t.display_order ASC, t.id ASC LIMIT ?`,
+            limit
+          );
+        } else if (sec.section_type === 'blog_grid' && !tasks.blogs) {
+          const limit = Math.min(Number(cfg.limit || 12), 50);
+          tasks.blogs = Promise.all([
+            queryAll(
+              `SELECT b.id, b.title, b.slug, b.legacy_slug, b.excerpt, b.author_name, b.publish_date, b.views_count,
+                      b.category_id, c.name AS category_name, c.slug AS category_slug,
+                      m.url AS featured_image_url, m.alt_text AS featured_image_alt
+               FROM blogs b
+               LEFT JOIN blog_categories c ON c.id = b.category_id
+               LEFT JOIN media m ON m.id = b.featured_media_id
+               WHERE b.status = 'published' AND b.deleted_at IS NULL
+               ORDER BY COALESCE(b.publish_date, b.created_at) DESC, b.id DESC LIMIT ?`,
+              limit
+            ),
+            cfg.showFilters ? queryAll(`SELECT id, name, slug FROM blog_categories ORDER BY name ASC`) : Promise.resolve([]),
+            cfg.showFilters ? queryAll(`SELECT id, name, slug FROM blog_tags ORDER BY name ASC`) : Promise.resolve([]),
+          ]).then(([items, categories, tags]) => ({
+            items,
+            categories,
+            tags,
+            total: items.length,
+            page: 1,
+            limit,
+            totalPages: 1,
+          }));
+        }
+      }
+      const keys = Object.keys(tasks);
+      if (keys.length > 0) {
+        const vals = await Promise.all(keys.map((k) => tasks[k]));
+        collections = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+      }
+    }
+
+    if (!allowDraft) setPublicCache(res, 60, 300);
+    res.json({ success: true, data: { page, sections, isPreview: allowDraft && page.status !== 'published', collections } });
   } catch (err) {
     next(err);
   }
@@ -114,6 +212,7 @@ router.get('/services', async (req, res, next) => {
            ORDER BY s.display_order ASC, s.id ASC LIMIT ?`,
           limit
         );
+    setPublicCache(res, 60, 300);
     res.json({ success: true, data: rows.map((r) => ({ ...r, features: safeJson(r.features_json, []) })) });
   } catch (err) {
     next(err);
@@ -183,6 +282,7 @@ router.get('/trainings', async (req, res, next) => {
        ORDER BY t.display_order ASC, t.id ASC LIMIT ?`,
       limit
     );
+    setPublicCache(res, 60, 300);
     res.json({ success: true, data: rows });
   } catch (err) {
     next(err);
@@ -263,6 +363,7 @@ router.get('/blogs', async (req, res, next) => {
     const categories = await queryAll(`SELECT id, name, slug FROM blog_categories ORDER BY name ASC`);
     const tags = await queryAll(`SELECT id, name, slug FROM blog_tags ORDER BY name ASC`);
 
+    setPublicCache(res, 60, 300);
     res.json({
       success: true,
       data: { items, total, page, limit, totalPages: Math.ceil(total / limit) || 1, categories, tags },

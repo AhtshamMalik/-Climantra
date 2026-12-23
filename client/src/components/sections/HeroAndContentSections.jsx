@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight, Leaf, PhoneCall } from 'lucide-react';
+import OptimizedImage from '../../utils/imageHelper';
 
 export function ActionButton({ label, url = '#', isExternal = false, className = 'climantra-btn' }) {
   if (!label) return null;
@@ -94,20 +94,50 @@ export function HeroBannerSection({ section }) {
   const isBanner = cfg.variant === 'page_banner' || !Array.isArray(cfg.slides) || cfg.slides.length === 0;
   const slides = Array.isArray(cfg.slides) && cfg.slides.length ? cfg.slides : [];
   const [active, setActive] = useState(0);
+  const [loadedSlides, setLoadedSlides] = useState(() => new Set([0]));
 
   useEffect(() => {
     if (slides.length <= 1) return;
-    const id = setInterval(() => setActive((i) => (i + 1) % slides.length), 6500);
+    const id = setInterval(() => {
+      setActive((i) => {
+        const next = (i + 1) % slides.length;
+        setLoadedSlides((prev) => {
+          if (prev.has(next)) return prev;
+          const copy = new Set(prev);
+          copy.add(next);
+          return copy;
+        });
+        return next;
+      });
+    }, 7500);
     return () => clearInterval(id);
   }, [slides.length]);
+
+  const goToSlide = (idx) => {
+    const target = ((idx % slides.length) + slides.length) % slides.length;
+    setLoadedSlides((prev) => {
+      if (prev.has(target)) return prev;
+      const copy = new Set(prev);
+      copy.add(target);
+      return copy;
+    });
+    setActive(target);
+  };
 
   if (isBanner) {
     const bg = cfg.backgroundImage || '/uploads/original/a-dandelion-in-the-grass-is-illuminated-by-a-ray-o-2022-01-12-05-19-52-utc-1.jpg';
     return (
-      <section className="relative min-h-[260px] md:min-h-[310px] flex items-center justify-center text-center overflow-hidden">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url('${bg}')` }}
+      <section className="relative h-[260px] md:h-[310px] flex items-center justify-center text-center overflow-hidden bg-[#101010]">
+        <OptimizedImage
+          src={bg}
+          alt=""
+          aria-hidden="true"
+          variant="hero"
+          sizes="100vw"
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          className="absolute inset-0 w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-[#101010]/68" />
         <div className="relative z-10 climantra-container py-14">
@@ -136,29 +166,33 @@ export function HeroBannerSection({ section }) {
 
   const current = slides[active] || slides[0];
   return (
-    <section className="relative min-h-[560px] md:min-h-[680px] lg:min-h-[760px] flex items-center overflow-hidden bg-[#101010]">
-      {slides.map((s, idx) => (
-        <div
-          key={idx}
-          className={`absolute inset-0 bg-cover bg-center transition-opacity duration-700 ${
-            idx === active ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          }`}
-          style={{ backgroundImage: `url('${s.backgroundImage}')` }}
-        />
-      ))}
+    <section className="relative h-[580px] sm:h-[620px] md:h-[680px] lg:h-[740px] flex items-center overflow-hidden bg-[#101010]">
+      {slides.map((s, idx) => {
+        if (!loadedSlides.has(idx)) return null;
+        return (
+          <OptimizedImage
+            key={idx}
+            src={s.backgroundImage}
+            alt=""
+            aria-hidden="true"
+            variant="hero"
+            sizes="100vw"
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            decoding={idx === 0 ? 'sync' : 'async'}
+            fetchPriority={idx === 0 ? 'high' : 'low'}
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 ${
+              idx === active ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+          />
+        );
+      })}
       <div
         className="absolute inset-0"
         style={{ backgroundColor: cfg.overlayColor || 'rgba(16, 16, 16, 0.65)' }}
       />
 
-      <div className="relative z-10 climantra-container py-20 md:py-28 pb-32">
-        <motion.div
-          key={active}
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45 }}
-          className="max-w-3xl text-white"
-        >
+      <div className="relative z-10 climantra-container py-16 md:py-24 pb-24 md:pb-32">
+        <div key={active} className={`max-w-3xl text-white ${active > 0 ? 'hero-slide-fade' : ''}`}>
           {current.eyebrow && (
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#6EA343]/25 border border-[#6EA343]/60 text-[#AEE483] text-xs sm:text-sm font-medium tracking-wider uppercase mb-5">
               <Leaf className="w-4 h-4" />
@@ -169,7 +203,7 @@ export function HeroBannerSection({ section }) {
             {current.heading || section.title}
           </h1>
           {(current.description || section.description) && (
-            <p className="mt-5 text-base sm:text-lg italic text-white/90 max-w-2xl leading-relaxed">
+            <p className="mt-5 text-base sm:text-lg italic text-white/90 max-w-2xl leading-relaxed line-clamp-3">
               {current.description || section.description}
             </p>
           )}
@@ -186,34 +220,38 @@ export function HeroBannerSection({ section }) {
               Explore Trainings
             </Link>
           </div>
-        </motion.div>
+        </div>
 
         {slides.length > 1 && (
-          <div className="mt-10 flex items-center gap-3">
+          <div className="mt-10 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setActive((i) => (i - 1 + slides.length) % slides.length)}
+              onClick={() => goToSlide(active - 1)}
               aria-label="Previous Slide"
               className="w-10 h-10 rounded-full bg-white/15 hover:bg-[#6EA343] text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center">
               {slides.map((_, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setActive(idx)}
+                  onClick={() => goToSlide(idx)}
                   aria-label={`Slide ${idx + 1}`}
-                  className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                    idx === active ? 'w-8 bg-[#6EA343]' : 'w-2.5 bg-white/45 hover:bg-white/80'
-                  }`}
-                />
+                  className="p-2 flex items-center justify-center cursor-pointer"
+                >
+                  <span
+                    className={`block h-2.5 rounded-full transition-all ${
+                      idx === active ? 'w-8 bg-[#6EA343]' : 'w-2.5 bg-white/45 hover:bg-white/80'
+                    }`}
+                  />
+                </button>
               ))}
             </div>
             <button
               type="button"
-              onClick={() => setActive((i) => (i + 1) % slides.length)}
+              onClick={() => goToSlide(active + 1)}
               aria-label="Next Slide"
               className="w-10 h-10 rounded-full bg-white/15 hover:bg-[#6EA343] text-white flex items-center justify-center transition-colors cursor-pointer"
             >
@@ -271,7 +309,14 @@ export function ImageSection({ section }) {
         )}
         {cfg.image && (
           <div className="rounded-2xl overflow-hidden climantra-card-shadow">
-            <img src={cfg.image} alt={cfg.alt || section.title || 'Climantra'} className="w-full h-auto max-h-[540px] object-cover" loading="lazy" />
+            <OptimizedImage
+              src={cfg.image}
+              alt={cfg.alt || section.title || 'Climantra'}
+              variant="full"
+              sizes="(max-width: 1140px) 95vw, 1100px"
+              className="w-full h-auto max-h-[540px] object-cover"
+              loading="lazy"
+            />
           </div>
         )}
       </div>
@@ -289,18 +334,22 @@ export function AboutSection({ section }) {
           <div className="lg:col-span-5 relative">
             <div className="grid grid-cols-12 gap-4 items-end">
               <div className="col-span-8 rounded-2xl overflow-hidden climantra-card-shadow">
-                <img
+                <OptimizedImage
                   src={cfg.primaryImage || '/uploads/original/sadia-1.webp'}
                   alt={section.title || 'Climantra Vision'}
+                  variant="card"
+                  sizes="(max-width: 640px) 60vw, 320px"
                   className="w-full h-[320px] sm:h-[380px] object-cover"
                   loading="lazy"
                 />
               </div>
               <div className="col-span-4 space-y-4">
                 <div className="rounded-2xl overflow-hidden climantra-card-shadow border-4 border-white">
-                  <img
+                  <OptimizedImage
                     src={cfg.secondaryImage || '/uploads/original/climantra-tree-1.webp'}
                     alt="Climantra Plantation"
+                    variant="card"
+                    sizes="(max-width: 640px) 30vw, 160px"
                     className="w-full h-[210px] object-cover"
                     loading="lazy"
                   />
@@ -329,9 +378,12 @@ export function AboutSection({ section }) {
               {cfg.ceoName && (
                 <div className="flex items-center gap-3.5">
                   {cfg.ceoImage && (
-                    <img
+                    <OptimizedImage
                       src={cfg.ceoImage}
                       alt={cfg.ceoName}
+                      variant="logo"
+                      width={56}
+                      height={56}
                       className="w-14 h-14 rounded-full object-cover border-2 border-[#6EA343]"
                       loading="lazy"
                     />
@@ -407,9 +459,11 @@ export function VisionMissionSection({ section }) {
           <div className="lg:col-span-5">
             {cfg.image && (
               <div className="rounded-2xl overflow-hidden shadow-2xl border-4 border-white/15">
-                <img
+                <OptimizedImage
                   src={cfg.image}
                   alt={section.title || 'Vision & Mission'}
+                  variant="card"
+                  sizes="(max-width: 1024px) 92vw, 440px"
                   className="w-full h-[340px] sm:h-[400px] object-cover"
                   loading="lazy"
                 />
@@ -459,12 +513,26 @@ export function StatisticsSection({ section }) {
           <div className="lg:col-span-5 grid grid-cols-2 gap-4">
             {cfg.primaryImage && (
               <div className="rounded-2xl overflow-hidden shadow-xl">
-                <img src={cfg.primaryImage} alt="Climantra Impact" className="w-full h-64 sm:h-72 object-cover" loading="lazy" />
+                <OptimizedImage
+                  src={cfg.primaryImage}
+                  alt="Climantra Impact"
+                  variant="card"
+                  sizes="(max-width: 1024px) 45vw, 220px"
+                  className="w-full h-64 sm:h-72 object-cover"
+                  loading="lazy"
+                />
               </div>
             )}
             {cfg.secondaryImage && (
               <div className="rounded-2xl overflow-hidden shadow-xl mt-6">
-                <img src={cfg.secondaryImage} alt="Climantra Sustainability" className="w-full h-64 sm:h-72 object-cover" loading="lazy" />
+                <OptimizedImage
+                  src={cfg.secondaryImage}
+                  alt="Climantra Sustainability"
+                  variant="card"
+                  sizes="(max-width: 1024px) 45vw, 220px"
+                  className="w-full h-64 sm:h-72 object-cover"
+                  loading="lazy"
+                />
               </div>
             )}
           </div>
@@ -492,25 +560,31 @@ export function TextImageSection({ section }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden climantra-card-shadow">
             <div className="lg:col-span-6 relative min-h-[300px] sm:min-h-[380px] bg-gray-900">
               {imgs.length > 0 && (
-                <img
+                <OptimizedImage
                   src={imgs[slideIdx]?.url}
                   alt={section.title || 'Become a Volunteer'}
+                  variant="card"
+                  sizes="(max-width: 1024px) 95vw, 550px"
                   className="w-full h-full object-cover absolute inset-0"
                   loading="lazy"
                 />
               )}
               {imgs.length > 1 && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-10">
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex z-10">
                   {imgs.map((_, i) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => setSlideIdx(i)}
                       aria-label={`Photo ${i + 1}`}
-                      className={`h-2 rounded-full transition-all cursor-pointer ${
-                        i === slideIdx ? 'w-6 bg-[#6EA343]' : 'w-2 bg-white/70'
-                      }`}
-                    />
+                      className="p-2 flex items-center justify-center cursor-pointer"
+                    >
+                      <span
+                        className={`block h-2 rounded-full transition-all ${
+                          i === slideIdx ? 'w-6 bg-[#6EA343]' : 'w-2 bg-white/70'
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
               )}
@@ -559,7 +633,14 @@ export function TextImageSection({ section }) {
           <div className={`lg:col-span-6 ${cfg.imagePosition === 'right' ? 'lg:order-2' : 'lg:order-1'}`}>
             {imgs[0]?.url && (
               <div className="rounded-2xl overflow-hidden climantra-card-shadow">
-                <img src={imgs[0].url} alt={section.title} className="w-full h-[340px] object-cover" loading="lazy" />
+                <OptimizedImage
+                  src={imgs[0].url}
+                  alt={section.title}
+                  variant="card"
+                  sizes="(max-width: 1024px) 95vw, 540px"
+                  className="w-full h-[340px] object-cover"
+                  loading="lazy"
+                />
               </div>
             )}
           </div>

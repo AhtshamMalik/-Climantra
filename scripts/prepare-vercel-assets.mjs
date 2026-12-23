@@ -6,12 +6,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
-const srcDir = path.join(ROOT, 'server', 'uploads', 'original');
-const destDir = path.join(ROOT, 'client', 'public', 'uploads', 'original');
-
-fs.mkdirSync(destDir, { recursive: true });
-
-if (fs.existsSync(srcDir)) {
+function copyDirFiles(srcDir, destDir, label) {
+  fs.mkdirSync(destDir, { recursive: true });
+  if (!fs.existsSync(srcDir)) return 0;
   const files = fs.readdirSync(srcDir);
   let copied = 0;
   for (const file of files) {
@@ -22,5 +19,17 @@ if (fs.existsSync(srcDir)) {
       copied++;
     }
   }
-  console.log(`Prepared ${copied} original Climantra assets in client/public/uploads/original/`);
+  console.log(`Prepared ${copied} ${label} assets in ${path.relative(ROOT, destDir)}/`);
+  return copied;
 }
+
+copyDirFiles(
+  path.join(ROOT, 'server', 'uploads', 'original'),
+  path.join(ROOT, 'client', 'public', 'uploads', 'original'),
+  'original Climantra'
+);
+copyDirFiles(
+  path.join(ROOT, 'server', 'uploads', 'optimized'),
+  path.join(ROOT, 'client', 'public', 'uploads', 'optimized'),
+  'optimized WebP'
+);

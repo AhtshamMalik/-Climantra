@@ -1,30 +1,62 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../services/api';
 
 const AuthContext = createContext(null);
+const ADMIN_HINT_KEY = 'climantra_admin_hint';
+
+function hasAdminHint() {
+  try {
+    return window.localStorage.getItem(ADMIN_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setAdminHint(val) {
+  try {
+    if (val) window.localStorage.setItem(ADMIN_HINT_KEY, '1');
+    else window.localStorage.removeItem(ADMIN_HINT_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 export function AuthProvider({ children }) {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isPreviewQuery = location.search.includes('preview=1');
+  const shouldCheck = isAdminRoute || isPreviewQuery || hasAdminHint();
+
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(shouldCheck);
 
   const checkSession = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await api.get('/auth/me');
       setUser(res.data.user);
+      setAdminHint(true);
     } catch {
       setUser(null);
+      setAdminHint(false);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    checkSession();
-  }, [checkSession]);
+    if (shouldCheck && !user) {
+      checkSession();
+    } else if (!shouldCheck) {
+      setLoading(false);
+    }
+  }, [shouldCheck, user, checkSession]);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
     setUser(res.data.user);
+    setAdminHint(true);
     return res.data.user;
   };
 
@@ -35,6 +67,7 @@ export function AuthProvider({ children }) {
       // ignore
     }
     setUser(null);
+    setAdminHint(false);
   };
 
   const hasPermission = (perm) => {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail, Facebook, Instagram, Linkedin, Youtube, MessageCircle, CheckCircle2, Send } from 'lucide-react';
 import { useSite } from '../context/SiteContext';
 import api from '../services/api';
+import OptimizedImage from '../utils/imageHelper';
 
 export default function SiteFooter() {
   const { settings, menus } = useSite();
@@ -42,13 +43,19 @@ export default function SiteFooter() {
 
   return (
     <footer
-      className="relative text-white overflow-hidden"
+      className="relative text-white overflow-hidden cv-auto"
       style={{ backgroundColor: footer.backgroundColor || '#294145' }}
     >
       {footer.backgroundImageUrl && (
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none"
-          style={{ backgroundImage: `url('${footer.backgroundImageUrl}')` }}
+        <OptimizedImage
+          src={footer.backgroundImageUrl}
+          alt=""
+          aria-hidden="true"
+          variant="full"
+          sizes="100vw"
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-15 pointer-events-none"
         />
       )}
 
@@ -56,10 +63,15 @@ export default function SiteFooter() {
         {/* Top Brand + Tagline Strip */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b border-white/20">
           <Link to="/" className="shrink-0">
-            <img
+            <OptimizedImage
               src={footer.logoUrl || '/uploads/original/climantra-removebg-preview.png'}
               alt="Climantra"
-              className="h-20 w-auto object-contain bg-white/95 rounded-xl p-2"
+              variant="logo"
+              width={80}
+              height={80}
+              loading="lazy"
+              decoding="async"
+              className="h-20 w-20 object-contain bg-white/95 rounded-xl p-2"
             />
           </Link>
           <p className="text-center md:text-right text-base md:text-lg font-medium text-white/95 max-w-2xl">

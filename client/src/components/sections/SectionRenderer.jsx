@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import {
   AboutSection,
   HeroBannerSection,
@@ -19,11 +19,13 @@ import {
 import {
   ContactFormSection,
   CtaSection,
-  CustomHtmlSection,
   ImageGallerySection,
   NewsletterSection,
   VideoSection,
 } from './InteractiveSections';
+
+// Lazy-load CustomHtmlSection so DOMPurify is only downloaded on pages that use custom HTML
+const CustomHtmlSection = lazy(() => import('./CustomHtmlSection'));
 
 const SECTION_MAP = {
   hero_banner: HeroBannerSection,
@@ -47,6 +49,9 @@ const SECTION_MAP = {
   custom_html: CustomHtmlSection,
 };
 
+// Sections that contain fixed modals must not use content-visibility: auto (breaks fixed positioning)
+const MODAL_SECTIONS = new Set(['experts_grid', 'image_gallery']);
+
 export const SECTION_TYPES_META = [
   { type: 'hero_banner', label: 'Hero Banner', category: 'Layout' },
   { type: 'text_section', label: 'Text Section', category: 'Content' },
@@ -69,11 +74,10 @@ export const SECTION_TYPES_META = [
   { type: 'custom_html', label: 'Custom HTML Content', category: 'Advanced' },
 ];
 
-export default function SectionRenderer({ section }) {
+export default function SectionRenderer({ section, collections = null, sectionIndex = 0 }) {
   if (!section) return null;
   const Component = SECTION_MAP[section.section_type];
 
-  // Unknown section types fail gracefully without crashing the page
   if (!Component) {
     return (
       <section className="py-8 bg-[#F9F9F9] border-y border-dashed border-gray-200">
@@ -84,5 +88,19 @@ export default function SectionRenderer({ section }) {
     );
   }
 
-  return <Component section={section} />;
+  const shouldDeferPaint = sectionIndex >= 2 && !MODAL_SECTIONS.has(section.section_type);
+  const content =
+    section.section_type === 'custom_html' ? (
+      <Suspense fallback={<div className="h-32" />}>
+        <Component section={section} collections={collections} />
+      </Suspense>
+    ) : (
+      <Component section={section} collections={collections} />
+    );
+
+  if (shouldDeferPaint) {
+    return <div className="cv-auto">{content}</div>;
+  }
+
+  return content;
 }

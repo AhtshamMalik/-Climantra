@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import DOMPurify from 'dompurify';
-import { CheckCircle2, Download, FileText, Mail, MapPin, Phone, Send, X } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Mail, MapPin, Phone, Play, Send, X } from 'lucide-react';
 import api from '../../services/api';
 import { useSite } from '../../context/SiteContext';
+import OptimizedImage from '../../utils/imageHelper';
 import { ActionButton, SectionHeading } from './HeroAndContentSections';
 
 export function ImageGallerySection({ section }) {
@@ -30,9 +27,11 @@ export function ImageGallerySection({ section }) {
               onClick={() => setLightbox(img)}
               className="group relative rounded-2xl overflow-hidden climantra-card-shadow h-64 text-left cursor-pointer"
             >
-              <img
+              <OptimizedImage
                 src={img.url}
-                alt={img.caption || `Climantra gallery ${idx + 1}`}
+                alt={img.caption ? '' : `Climantra gallery ${idx + 1}`}
+                variant="card"
+                sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 360px"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 loading="lazy"
               />
@@ -60,12 +59,77 @@ export function ImageGallerySection({ section }) {
             >
               <X className="w-5 h-5" />
             </button>
-            <img src={lightbox.url} alt={lightbox.caption || ''} className="w-full max-h-[82vh] object-contain rounded-xl" />
+            <OptimizedImage
+              src={lightbox.url}
+              alt={lightbox.caption || ''}
+              variant="full"
+              sizes="90vw"
+              loading="eager"
+              className="w-full max-h-[82vh] object-contain rounded-xl"
+            />
             {lightbox.caption && <p className="text-center text-white/90 text-sm mt-3">{lightbox.caption}</p>}
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+function extractYouTubeId(url = '') {
+  const m = String(url).match(/(?:youtube\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function LiteVideoCard({ video, index }) {
+  const [activated, setActivated] = useState(false);
+  const ytId = extractYouTubeId(video.embedUrl);
+  const title = video.title || `Climantra Video ${index + 1}`;
+  const autoplaySrc = video.embedUrl
+    ? `${video.embedUrl}${video.embedUrl.includes('?') ? '&' : '?'}autoplay=1&rel=0`
+    : '';
+
+  return (
+    <div className="bg-white rounded-2xl overflow-hidden climantra-card-shadow">
+      <div className="aspect-video bg-[#101010] relative overflow-hidden">
+        {activated || !ytId ? (
+          <iframe
+            src={activated ? autoplaySrc : video.embedUrl}
+            title={title}
+            className="w-full h-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            loading="lazy"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActivated(true)}
+            aria-label={`Play video: ${title}`}
+            className="w-full h-full relative group cursor-pointer block"
+          >
+            <img
+              src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+              alt=""
+              width={480}
+              height={360}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            />
+            <span className="absolute inset-0 bg-black/35 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+              <span className="w-16 h-16 rounded-full bg-[#6EA343] group-hover:bg-[#294145] text-white shadow-xl flex items-center justify-center transition-colors">
+                <Play className="w-7 h-7 fill-current ml-1" />
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
+      {video.title && (
+        <div className="p-4">
+          <h3 className="font-heading text-lg text-[#294145]">{video.title}</h3>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -82,23 +146,7 @@ export function VideoSection({ section }) {
         />
         <div className={`grid grid-cols-1 ${videos.length > 1 ? 'md:grid-cols-2' : 'max-w-3xl mx-auto'} gap-7`}>
           {videos.map((v, idx) => (
-            <div key={idx} className="bg-white rounded-2xl overflow-hidden climantra-card-shadow">
-              <div className="aspect-video bg-black">
-                <iframe
-                  src={v.embedUrl}
-                  title={v.title || `Climantra Video ${idx + 1}`}
-                  className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  loading="lazy"
-                />
-              </div>
-              {v.title && (
-                <div className="p-4">
-                  <h3 className="font-heading text-lg text-[#294145]">{v.title}</h3>
-                </div>
-              )}
-            </div>
+            <LiteVideoCard key={idx} video={v} index={idx} />
           ))}
         </div>
       </div>
@@ -118,12 +166,18 @@ export function CtaSection({ section }) {
             {cfg.cards.map((card, idx) => (
               <div
                 key={idx}
-                className="relative rounded-3xl overflow-hidden min-h-[340px] flex items-end p-8 sm:p-10 text-white shadow-xl"
+                className="relative rounded-3xl overflow-hidden min-h-[340px] flex items-end p-8 sm:p-10 text-white shadow-xl bg-[#294145]"
               >
                 {card.backgroundImage && (
-                  <div
-                    className="absolute inset-0 bg-cover bg-center"
-                    style={{ backgroundImage: `url('${card.backgroundImage}')` }}
+                  <OptimizedImage
+                    src={card.backgroundImage}
+                    alt=""
+                    aria-hidden="true"
+                    variant="card"
+                    sizes="(max-width: 1024px) 92vw, 550px"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover object-center"
                   />
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#101010]/92 via-[#294145]/75 to-[#101010]/45" />
@@ -216,73 +270,97 @@ export function CtaSection({ section }) {
   );
 }
 
-const contactFormSchema = z.object({
-  full_name: z.string().min(2, 'Please enter your full name'),
-  email: z.string().email('Please enter a valid email address'),
-  phone: z.string().optional().default(''),
-  subject: z.string().optional().default(''),
-  message: z.string().min(5, 'Please write at least 5 characters'),
-  website: z.string().optional().default(''),
-});
+const EMPTY_FORM = { full_name: '', email: '', phone: '', subject: '', message: '', website: '' };
+
+function validateContactForm(values) {
+  const errs = {};
+  if (!values.full_name || values.full_name.trim().length < 2) {
+    errs.full_name = 'Please enter your full name';
+  }
+  if (!values.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
+    errs.email = 'Please enter a valid email address';
+  }
+  if (!values.message || values.message.trim().length < 5) {
+    errs.message = 'Please write at least 5 characters';
+  }
+  return errs;
+}
 
 export function ContactFormSection({ section }) {
   const cfg = section.config || {};
   const { settings } = useSite();
   const contact = settings?.contact || {};
   const [searchParams] = useSearchParams();
+  const [values, setValues] = useState(EMPTY_FORM);
+  const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm({
-    resolver: zodResolver(contactFormSchema),
-    defaultValues: { full_name: '', email: '', phone: '', subject: '', message: '', website: '' },
-  });
 
   useEffect(() => {
     const subj = searchParams.get('subject');
-    if (subj) setValue('subject', subj);
-  }, [searchParams, setValue]);
+    if (subj) setValues((v) => ({ ...v, subject: subj }));
+  }, [searchParams]);
 
-  const onSubmit = async (values) => {
+  const handleChange = (field) => (e) => {
+    const val = e.target.value;
+    setValues((v) => ({ ...v, [field]: val }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const errs = validateContactForm(values);
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      return;
+    }
+    setErrors({});
     setStatusMsg(null);
+    setIsSubmitting(true);
     try {
       const res = await api.post('/public/contact', {
         ...values,
         source_page: cfg.sourcePage || 'contact',
       });
       setStatusMsg({ type: 'success', text: res.message || 'Message sent successfully!' });
-      reset();
+      setValues(EMPTY_FORM);
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.message || 'Could not submit form. Please try again.' });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const renderForm = () => (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={onSubmit} noValidate className="space-y-4">
       {/* Honeypot field hidden from human users */}
-      <input type="text" {...register('website')} className="hidden" tabIndex={-1} autoComplete="off" />
+      <input
+        type="text"
+        value={values.website}
+        onChange={handleChange('website')}
+        className="hidden"
+        tabIndex={-1}
+        autoComplete="off"
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium text-[#294145] mb-1">Full Name *</label>
           <input
             type="text"
-            {...register('full_name')}
+            value={values.full_name}
+            onChange={handleChange('full_name')}
             placeholder="Your Full Name"
             className="w-full rounded-[20px] border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:border-[#6EA343]"
           />
-          {errors.full_name && <p className="text-xs text-red-600 mt-1">{errors.full_name.message}</p>}
+          {errors.full_name && <p className="text-xs text-red-600 mt-1">{errors.full_name}</p>}
         </div>
         <div>
           <label className="block text-xs font-medium text-[#294145] mb-1">Phone No.</label>
           <input
             type="text"
-            {...register('phone')}
+            value={values.phone}
+            onChange={handleChange('phone')}
             placeholder="+92 300 0000000"
             className="w-full rounded-[20px] border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:border-[#6EA343]"
           />
@@ -294,17 +372,19 @@ export function ContactFormSection({ section }) {
           <label className="block text-xs font-medium text-[#294145] mb-1">Email Address *</label>
           <input
             type="email"
-            {...register('email')}
+            value={values.email}
+            onChange={handleChange('email')}
             placeholder="you@organization.com"
             className="w-full rounded-[20px] border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:border-[#6EA343]"
           />
-          {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>}
+          {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email}</p>}
         </div>
         <div>
           <label className="block text-xs font-medium text-[#294145] mb-1">Subject</label>
           <input
             type="text"
-            {...register('subject')}
+            value={values.subject}
+            onChange={handleChange('subject')}
             placeholder="ESG Advisory / Training / Inquiry"
             className="w-full rounded-[20px] border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:border-[#6EA343]"
           />
@@ -315,11 +395,12 @@ export function ContactFormSection({ section }) {
         <label className="block text-xs font-medium text-[#294145] mb-1">Message *</label>
         <textarea
           rows={4}
-          {...register('message')}
+          value={values.message}
+          onChange={handleChange('message')}
           placeholder="Tell us about your sustainability goals or questions..."
           className="w-full rounded-[20px] border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:border-[#6EA343]"
         />
-        {errors.message && <p className="text-xs text-red-600 mt-1">{errors.message.message}</p>}
+        {errors.message && <p className="text-xs text-red-600 mt-1">{errors.message}</p>}
       </div>
 
       <button type="submit" disabled={isSubmitting} className="climantra-btn w-full sm:w-auto disabled:opacity-60">
@@ -418,11 +499,17 @@ export function ContactFormSection({ section }) {
     <section className="py-16 md:py-24 bg-white">
       <div className="climantra-container">
         <div className="grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden climantra-card-shadow">
-          <div className="lg:col-span-5 relative p-8 sm:p-12 flex flex-col justify-center text-white min-h-[320px]">
+          <div className="lg:col-span-5 relative p-8 sm:p-12 flex flex-col justify-center text-white min-h-[320px] bg-[#294145]">
             {cfg.ctaBackgroundImage && (
-              <div
-                className="absolute inset-0 bg-cover bg-center"
-                style={{ backgroundImage: `url('${cfg.ctaBackgroundImage}')` }}
+              <OptimizedImage
+                src={cfg.ctaBackgroundImage}
+                alt=""
+                aria-hidden="true"
+                variant="card"
+                sizes="(max-width: 1024px) 92vw, 460px"
+                loading="lazy"
+                decoding="async"
+                className="absolute inset-0 w-full h-full object-cover object-center"
               />
             )}
             <div className="absolute inset-0 bg-[#294145]/88" />
@@ -504,24 +591,6 @@ export function NewsletterSection({ section }) {
             {msg.text}
           </p>
         )}
-      </div>
-    </section>
-  );
-}
-
-export function CustomHtmlSection({ section }) {
-  const cfg = section.config || {};
-  const cleanHtml = DOMPurify.sanitize(cfg.html || '', {
-    ADD_TAGS: ['iframe'],
-    ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'loading', 'referrerpolicy'],
-  });
-  return (
-    <section className="py-14" style={{ backgroundColor: cfg.backgroundColor || '#FFFFFF' }}>
-      <div className="climantra-container">
-        {(section.title || section.subtitle) && (
-          <SectionHeading subtitle={section.subtitle} title={section.title} description={section.description} />
-        )}
-        <div className="climantra-prose" dangerouslySetInnerHTML={{ __html: cleanHtml }} />
       </div>
     </section>
   );

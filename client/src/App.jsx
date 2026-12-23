@@ -3,11 +3,11 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import { SiteProvider } from './context/SiteContext';
 import { AuthProvider } from './context/AuthContext';
-import { ToastProvider } from './admin/components/AdminUI';
+import { ToastProvider } from './context/ToastContext';
 import PublicLayout from './layouts/PublicLayout';
+import DynamicCmsPage from './pages/DynamicCmsPage';
 
-// Public Pages (lazy code-splitting for performance)
-const DynamicCmsPage = lazy(() => import('./pages/DynamicCmsPage'));
+// Secondary Public Pages (lazy code-splitting for performance)
 const BlogDetailPage = lazy(() => import('./pages/BlogDetailPage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));

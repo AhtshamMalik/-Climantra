@@ -2,12 +2,21 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { queryAll, queryGet } from '../database/connection.js';
 
+function getJwtSecret() {
+  if (!env.JWT_SECRET || env.JWT_SECRET.length < 16) {
+    const err = new Error('JWT_SECRET environment variable is not configured on the server.');
+    err.statusCode = 500;
+    throw err;
+  }
+  return env.JWT_SECRET;
+}
+
 export function signToken(payload, expiresIn = env.JWT_EXPIRES_IN) {
-  return jwt.sign(payload, env.JWT_SECRET, { expiresIn });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 
 export function verifyToken(token) {
-  return jwt.verify(token, env.JWT_SECRET);
+  return jwt.verify(token, getJwtSecret());
 }
 
 export async function loadAdminWithRoles(adminId) {

@@ -89,17 +89,29 @@ if (!IS_VERCEL) {
 }
 
 app.get('/api/health', async (_req, res) => {
+  const diagnostics = {
+    hasTursoUrl: Boolean(env.TURSO_DATABASE_URL),
+    hasTursoToken: Boolean(env.TURSO_AUTH_TOKEN),
+    hasJwtSecret: Boolean(env.JWT_SECRET && env.JWT_SECRET.length >= 16),
+    isVercel: IS_VERCEL,
+  };
   try {
     const row = await queryGet(`SELECT COUNT(*) AS pages FROM pages WHERE deleted_at IS NULL`);
     res.json({
       success: true,
       service: 'climantra-cms-api',
-      database: env.TURSO_DATABASE_URL ? 'turso-libsql' : 'local-sqlite',
+      database: env.TURSO_DATABASE_URL ? 'turso-libsql-http' : 'local-sqlite',
       pagesCount: row?.pages ?? 0,
+      diagnostics,
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Database connectivity error', detail: err.message });
+    res.status(500).json({
+      success: false,
+      message: 'Database connectivity error',
+      detail: err.message,
+      diagnostics,
+    });
   }
 });
 

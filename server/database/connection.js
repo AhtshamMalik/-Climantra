@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
-import { createClient } from '@libsql/client';
-import { DB_PATH, env } from '../config/env.js';
+import { createClient as createHttpClient } from '@libsql/client/http';
+import { DB_PATH, IS_VERCEL, env } from '../config/env.js';
 
 let _client = null;
 let _initialized = false;
@@ -9,14 +9,21 @@ export function isUsingTurso() {
   return Boolean(env.TURSO_DATABASE_URL);
 }
 
-export function getClient() {
+export async function getClient() {
   if (!_client) {
     if (env.TURSO_DATABASE_URL) {
-      _client = createClient({
-        url: env.TURSO_DATABASE_URL,
+      // Pure JS HTTPS transport: zero native binary dependencies on Vercel Serverless!
+      const httpUrl = env.TURSO_DATABASE_URL.replace(/^libsql:\/\//i, 'https://');
+      _client = createHttpClient({
+        url: httpUrl,
         authToken: env.TURSO_AUTH_TOKEN || undefined,
       });
+    } else if (IS_VERCEL) {
+      throw new Error(
+        'TURSO_DATABASE_URL environment variable is not configured in Vercel Project Settings.'
+      );
     } else {
+      const { createClient } = await import('@libsql/client');
       _client = createClient({
         url: pathToFileURL(DB_PATH).href,
       });
@@ -34,7 +41,7 @@ async function ensurePragmas(client) {
       await client.execute('PRAGMA journal_mode = WAL');
     }
   } catch {
-    // Some libSQL cloud configs manage journal_mode automatically
+    // Managed by Turso
   }
 }
 
@@ -52,7 +59,7 @@ function normalizeArgs(params) {
 }
 
 export async function queryAll(sql, ...params) {
-  const client = getClient();
+  const client = await getClient();
   await ensurePragmas(client);
   const res = await client.execute({ sql, args: normalizeArgs(params) });
   return res.rows.map(normalizeRow);
@@ -64,7 +71,7 @@ export async function queryGet(sql, ...params) {
 }
 
 export async function queryRun(sql, ...params) {
-  const client = getClient();
+  const client = await getClient();
   await ensurePragmas(client);
   const res = await client.execute({ sql, args: normalizeArgs(params) });
   return {
@@ -74,17 +81,13 @@ export async function queryRun(sql, ...params) {
 }
 
 export async function execSql(sql) {
-  const client = getClient();
+  const client = await getClient();
   await ensurePragmas(client);
   return client.executeMultiple(sql);
 }
 
-/**
- * Execute an async function inside a SQLite / Turso write transaction.
- * Passes a `tx` helper with `all`, `get`, `run`, `exec` methods.
- */
 export async function runTransaction(fn) {
-  const client = getClient();
+  const client = await getClient();
   await ensurePragmas(client);
   const tx = await client.transaction('write');
   const helper = {
@@ -114,9 +117,7 @@ export async function runTransaction(fn) {
   } catch (err) {
     try {
       await tx.rollback();
-    } catch {
-      // ignore rollback errors
-    }
+    } catch {}
     throw err;
   }
 }
